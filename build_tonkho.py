@@ -38,6 +38,36 @@ kho   = {str(k).strip().upper(): [int(x) for x in v] for k, v in payload.get('kh
 if not stock:
     sys.exit('Google Sheet khong co du lieu ton kho')
 
+# ---- 1g. GIA DIEU CHINH NHANH (tab "GIÁ ĐIỀU CHỈNH" Sheet don hang, du an ton kho doc kem) ----
+# Co 'gia' -> dung danh sach moi (ke ca rong = xoa het). Khong co 'gia' (doc loi / Apps Script cu)
+# -> GIU NGUYEN gia chinh cua tonkho.json cu (giai ma lai bang NB_SECRET).
+GIA = None
+if isinstance(payload.get('gia'), list):
+    GIA = {}
+    for _g in payload['gia']:
+        try:
+            _s = str(_g.get('s', '')).strip().upper()
+            if not _s: continue
+            _o = {}
+            for _f in ('pr', 'pn', 'pk', 'bpr', 'bpn', 'bpk'):
+                _v = _g.get(_f)
+                if _v is not None and _v != '': _o[_f] = int(_v)
+            if _g.get('gc'): _o['gc'] = str(_g['gc'])[:200]
+            if any(_f in _o for _f in ('pr', 'pn', 'pk')): GIA[_s] = _o
+        except Exception:
+            pass
+    print('Gia dieu chinh nhanh: %d ma' % len(GIA))
+else:
+    try:
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM as _A2
+        _O = json.load(open('tonkho.json', encoding='utf-8'))
+        if _O.get('gc2'):
+            _k = hashlib.pbkdf2_hmac('sha256', NB_SECRET.encode(), base64.b64decode(_O['s']), 200000, 32)
+            GIA = json.loads(_A2(_k).decrypt(base64.b64decode(_O['gi2']), base64.b64decode(_O['gc2']), None))
+            print('Khong doc duoc gia dieu chinh moi -> giu %d ma cua lan truoc' % len(GIA))
+    except Exception as _e:
+        print('(khong co gia dieu chinh cu:', type(_e).__name__, ')')
+
 # ---- 1a0. CHAN BAN DOC THIEU: Google Sheet thinh thoang chi tra ve mot phan ma ----
 # (da gap ~32 lan trong 80 ngay, co lan chi 700/5185 ma). Neu day ban thieu len web thi
 # hang loat ma dang con hang se hien "Lien he" cho den lan quet sau -> khach tuong het hang.
@@ -180,7 +210,7 @@ def ls_chay(kho_map):
 # 'v2' = doi cach xu ly ton AM (am -> 0 cho ban khach). Doi chuoi nay se ep tao lai file
 # du ton kho khong thay doi.
 _pw_tag = hashlib.sha256((PW_KH + '|' + PW_NB + '|' + NB_SECRET + '|v2').encode()).hexdigest()
-fingerprint = hashlib.sha256(json.dumps([stock, kho, _pw_tag], sort_keys=True).encode()).hexdigest()
+fingerprint = hashlib.sha256(json.dumps([stock, kho, _pw_tag] + ([GIA] if GIA else []), sort_keys=True).encode()).hexdigest()
 HASH_FILE = 'tonkho.hash'
 if os.path.exists(HASH_FILE):
     try:
@@ -215,6 +245,12 @@ data = {
     # c3 = NB_SECRET khoa bang MAT KHAU NOI BO. Doi mat khau: sua Secret PW_NB -> Run workflow.
     'i3': b(i3), 'c3': b(AESGCM(k_pw).encrypt(i3, NB_SECRET.encode(), None)),
 }
+if GIA:
+    gi1, gi2 = os.urandom(12), os.urandom(12)
+    _gj = json.dumps(GIA, ensure_ascii=False).encode()
+    data['gi1'] = b(gi1); data['gc1'] = b(AESGCM(k_kh).encrypt(gi1, _gj, None))   # khach si (mat khau khach)
+    data['gi2'] = b(gi2); data['gc2'] = b(AESGCM(k_nb).encrypt(gi2, _gj, None))   # noi bo + chu (NB_SECRET)
+    data['gl'] = {k: [v['pr'], v.get('bpr')] for k, v in GIA.items() if 'pr' in v}  # gia le: khach vang lai (cong khai)
 with open('tonkho.json', 'w', encoding='utf-8') as f:
     json.dump(data, f)
 
