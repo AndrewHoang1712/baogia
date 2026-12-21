@@ -251,6 +251,8 @@ if GIA:
     data['gi1'] = b(gi1); data['gc1'] = b(AESGCM(k_kh).encrypt(gi1, _gj, None))   # khach si (mat khau khach)
     data['gi2'] = b(gi2); data['gc2'] = b(AESGCM(k_nb).encrypt(gi2, _gj, None))   # noi bo + chu (NB_SECRET)
     data['gl'] = {k: [v['pr'], v.get('bpr')] for k, v in GIA.items() if 'pr' in v}  # gia le: khach vang lai (cong khai)
+# pc = DANH SACH MA CON HANG (cong khai, KHONG co so luong) -> khach vang lai thay "Con hang / Het hang"
+data['pc'] = ','.join(sorted(k for k, v in stock_kh.items() if v != 0))
 with open('tonkho.json', 'w', encoding='utf-8') as f:
     json.dump(data, f)
 
