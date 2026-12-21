@@ -12,7 +12,7 @@ PW_KH     = os.environ.get('PW_KH', '')
 PW_NB     = os.environ.get('PW_NB', '')
 NB_SECRET = os.environ.get('NB_SECRET', '')
 
-if not SHEET_URL or not PW_KH or not PW_NB or not NB_SECRET:
+if not SHEET_URL or not PW_KH or not NB_SECRET:      # PW_KH = CHIA khach si (chuoi ngau nhien), khong con la mat khau
     sys.exit('Thieu bien moi truong SHEET_URL / PW_KH / PW_NB / NB_SECRET (dat trong GitHub Secrets)')
 
 # ---- 1. Lay du lieu tu Google Sheet ----
@@ -209,7 +209,7 @@ def ls_chay(kho_map):
 # mat khau cung nam trong fingerprint -> doi PW_NB/PW_KH la file duoc tao lai ngay
 # 'v2' = doi cach xu ly ton AM (am -> 0 cho ban khach). Doi chuoi nay se ep tao lai file
 # du ton kho khong thay doi.
-_pw_tag = hashlib.sha256((PW_KH + '|' + PW_NB + '|' + NB_SECRET + '|v2').encode()).hexdigest()
+_pw_tag = hashlib.sha256((PW_KH + '|' + PW_NB + '|' + NB_SECRET + '|v3').encode()).hexdigest()
 fingerprint = hashlib.sha256(json.dumps([stock, kho, _pw_tag] + ([GIA] if GIA else []), sort_keys=True).encode()).hexdigest()
 HASH_FILE = 'tonkho.hash'
 if os.path.exists(HASH_FILE):
@@ -232,8 +232,7 @@ stock_kh = {k: (-1 if v > 20 else max(v, 0)) for k, v in stock.items()}
 salt = os.urandom(16)
 k_kh = hashlib.pbkdf2_hmac('sha256', PW_KH.encode(), salt, 200000, 32)
 k_nb = hashlib.pbkdf2_hmac('sha256', NB_SECRET.encode(), salt, 200000, 32)   # ton kho that
-k_pw = hashlib.pbkdf2_hmac('sha256', PW_NB.encode(), salt, 200000, 32)      # mo NB_SECRET
-i1, i2, i3 = os.urandom(12), os.urandom(12), os.urandom(12)
+i1, i2 = os.urandom(12), os.urandom(12)
 b = lambda x: base64.b64encode(x).decode()
 
 vn_now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=7)))   # gio Viet Nam
@@ -242,8 +241,7 @@ data = {
     's':  b(salt),
     'i1': b(i1), 'c1': b(AESGCM(k_kh).encrypt(i1, json.dumps(stock_kh, ensure_ascii=False).encode(), None)),
     'i2': b(i2), 'c2': b(AESGCM(k_nb).encrypt(i2, json.dumps(kho or stock, ensure_ascii=False).encode(), None)),
-    # c3 = NB_SECRET khoa bang MAT KHAU NOI BO. Doi mat khau: sua Secret PW_NB -> Run workflow.
-    'i3': b(i3), 'c3': b(AESGCM(k_pw).encrypt(i3, NB_SECRET.encode(), None)),
+    # (bo c3: NB_SECRET khong con nam trong file cong khai - nhan tu Apps Script khi dang nhap noi bo)
 }
 if GIA:
     gi1, gi2 = os.urandom(12), os.urandom(12)
